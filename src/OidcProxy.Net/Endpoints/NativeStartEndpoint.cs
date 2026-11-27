@@ -9,7 +9,9 @@ namespace OidcProxy.Net.Endpoints;
 /// <summary>
 /// Starts an authorization-code login on behalf of a native (iOS/Android) application. The app opens this URL in
 /// the system browser (ASWebAuthenticationSession, Auth Tab / Custom Tabs). Query parameters:
-/// redirect_uri (must be in the configured allow-list), code_challenge, code_challenge_method=S256, state.
+/// redirect_uri (must be in the configured allow-list), code_challenge, code_challenge_method=S256, state, and
+/// optionally the configured forwarded parameters (for example Keycloak's kc_action; the app redirect then carries
+/// the configured callback parameters, such as kc_action_status).
 /// </summary>
 internal static class NativeStartEndpoint
 {
@@ -52,10 +54,17 @@ internal static class NativeStartEndpoint
             return NativeResults.Error(StatusCodes.Status400BadRequest, "invalid_request", "state is required.");
         }
 
+        if (!options.ForwardedParameters.TryReadAuthorizeParameters(query, out var forwardedParameters, out var rejectedParameter))
+        {
+            await logger.WarnAsync($"Native login rejected: the value of {rejectedParameter} is not allowed.");
+            return NativeResults.Error(StatusCodes.Status400BadRequest, "invalid_request",
+                $"The value of {rejectedParameter} is not allowed.");
+        }
+
         // Same sequence the anonymous-access redirect uses: it stores the PKCE verifier of the proxy itself (for the
         // identity provider) in the browser session. The native context is stored afterwards, because starting a
         // sequence discards any stale native context.
-        var authorizeRequest = await authSession.InitiateAuthenticationSequence(string.Empty);
+        var authorizeRequest = await authSession.InitiateAuthenticationSequence(string.Empty, forwardedParameters);
         await authSession.SetNativeLoginContextAsync(new NativeLoginContext(redirectUri, codeChallenge, state, DateTime.UtcNow));
 
         await logger.InformAsync($"Native login started. Redirect({LogRedaction.WithoutQuery(authorizeRequest.AuthorizeUri)})");

@@ -189,6 +189,12 @@ public class ProxyOptions
 
     internal bool NativeLoginEnabled => _nativeRedirectUris.Count > 0;
 
+    /// <summary>
+    /// Query parameters passed from a login request to the identity provider, and from its callback back to the
+    /// page or app the login returns to. Set it with SetForwardedParameters.
+    /// </summary>
+    internal ForwardedParameters ForwardedParameters { get; private set; } = ForwardedParameters.None;
+
     private readonly List<string> _nativeRedirectUris = new();
 
     #endregion
@@ -303,6 +309,20 @@ public class ProxyOptions
                 _nativeRedirectUris.Add(redirectUri);
             }
         }
+    }
+
+    /// <summary>
+    /// Set the query parameters a login may pass to the identity provider, and the callback parameters that are
+    /// passed back to the page or app the login returns to. Each parameter lists the exact values allowed.
+    /// OAuth/OIDC protocol parameters (client_id, redirect_uri, scope, state, ...) and the proxy's own parameters
+    /// cannot be forwarded.
+    /// </summary>
+    /// <param name="authorizeParameters">Login query parameter name → allowed values.</param>
+    /// <param name="callbackParameters">Callback query parameter name → allowed values. Requires at least one authorize parameter.</param>
+    public void SetForwardedParameters(IEnumerable<KeyValuePair<string, string[]>>? authorizeParameters,
+        IEnumerable<KeyValuePair<string, string[]>>? callbackParameters)
+    {
+        ForwardedParameters = ForwardedParameters.Create(authorizeParameters, callbackParameters);
     }
 
     /// <summary>

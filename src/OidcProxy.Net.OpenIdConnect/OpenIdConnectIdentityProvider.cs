@@ -25,8 +25,22 @@ public class OpenIdConnectIdentityProvider(
         return null;
     }
 
-    public virtual async Task<AuthorizeRequest> GetAuthorizeUrlAsync(string redirectUri)
-    { 
+    public virtual Task<AuthorizeRequest> GetAuthorizeUrlAsync(string redirectUri)
+        => PrepareLoginAsync(redirectUri, new Dictionary<string, string>());
+
+    /// <summary>
+    /// Without additional parameters this calls <see cref="GetAuthorizeUrlAsync(string)"/>, so a provider that
+    /// overrides only that method keeps building its own URI.
+    /// </summary>
+    public virtual Task<AuthorizeRequest> GetAuthorizeUrlAsync(string redirectUri,
+        IReadOnlyDictionary<string, string> additionalParameters)
+        => additionalParameters.Count == 0
+            ? GetAuthorizeUrlAsync(redirectUri)
+            : PrepareLoginAsync(redirectUri, additionalParameters);
+
+    private async Task<AuthorizeRequest> PrepareLoginAsync(string redirectUri,
+        IReadOnlyDictionary<string, string> additionalParameters)
+    {
         var scopes = new Scopes(configuration.Scopes);
 
         var client = new OidcClient(new OidcClientOptions
@@ -37,6 +51,9 @@ public class OpenIdConnectIdentityProvider(
             RedirectUri = redirectUri,
             Scope = string.Join(" ", scopes),
             DisablePushedAuthorization = configuration.DisablePushedAuthorization,
+            // Discovery and the pushed authorization request go through the same client factory as the other
+            // identity provider calls.
+            HttpClientFactory = _ => httpClientFactory.CreateClient(),
             Policy = new Policy
             {
                 Discovery = new DiscoveryPolicy
@@ -47,7 +64,18 @@ public class OpenIdConnectIdentityProvider(
             }
         });
 
-        var request = await client.PrepareLoginAsync(GetFrontChannelParameters());
+        var frontChannelParameters = GetFrontChannelParameters();
+        if (additionalParameters.Count > 0)
+        {
+            frontChannelParameters ??= new Parameters();
+            foreach (var (name, value) in additionalParameters)
+            {
+                frontChannelParameters.Add(name, value);
+            }
+        }
+
+        // With pushed authorization (RFC 9126) OidcClient sends these in the PAR request body.
+        var request = await client.PrepareLoginAsync(frontChannelParameters);
         if (request.IsError)
         {
             throw new InvalidOperationException(

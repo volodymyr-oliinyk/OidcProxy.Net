@@ -29,6 +29,8 @@ internal class AuthSession : IAuthSession
 
     private static string NativeLoginKey => $"{typeof(IIdentityProvider)}-native_login";
 
+    private static string ForwardedParametersKey => $"{typeof(IIdentityProvider)}-forwarded_parameters";
+
     public ISession Session { get; private set; }
     
     /// <summary>
@@ -189,6 +191,39 @@ internal class AuthSession : IAuthSession
     public async Task RemoveNativeLoginContextAsync() => await this.RemoveAsync(NativeLoginKey);
 
     /// <summary>
+    /// The parameters the current login sequence forwarded to the identity provider, or null when it forwarded none.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? GetForwardedParameters()
+    {
+        var json = Session?.GetString(ForwardedParametersKey);
+        if (string.IsNullOrEmpty(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            var parameters = JsonSerializer.Deserialize<Dictionary<string, string>>(json);
+            return parameters is { Count: > 0 } ? parameters : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Records the parameters the current login sequence forwarded to the identity provider. Empty removes them.
+    /// </summary>
+    public async Task SetForwardedParametersAsync(IReadOnlyDictionary<string, string> parameters)
+        => await this.SaveAsync(ForwardedParametersKey, parameters.Count == 0 ? null : JsonSerializer.Serialize(parameters));
+
+    /// <summary>
+    /// Removes the forwarded parameters from the http session.
+    /// </summary>
+    public async Task RemoveForwardedParametersAsync() => await this.RemoveAsync(ForwardedParametersKey);
+
+    /// <summary>
     /// Save the token response to the Http Session.
     /// </summary>
     /// <param name="tokenResponse">The response received from the /token endpoint.</param>
@@ -236,19 +271,29 @@ internal class AuthSession : IAuthSession
         await this.SaveAsync(UserPreferredLandingPageKey, userPreferredLandingPage);
     }
 
-    public async Task<AuthorizeRequest> InitiateAuthenticationSequence(string userPreferredLandingPage)
+    public Task<AuthorizeRequest> InitiateAuthenticationSequence(string userPreferredLandingPage)
+        => InitiateAuthenticationSequence(userPreferredLandingPage, new Dictionary<string, string>());
+
+    /// <summary>
+    /// Generates the authorize url and saves the code verifier. <paramref name="forwardedParameters"/> are added to
+    /// the authorization request and remembered until the callback.
+    /// </summary>
+    public async Task<AuthorizeRequest> InitiateAuthenticationSequence(string userPreferredLandingPage,
+        IReadOnlyDictionary<string, string> forwardedParameters)
     {
         await SetUserPreferredLandingPageAsync(userPreferredLandingPage);
 
-        // A new sequence supersedes any native login that was started earlier in this browser session.
+        // A new sequence supersedes any native login, and any forwarded parameters, that were started earlier in
+        // this browser session.
         await RemoveNativeLoginContextAsync();
+        await SetForwardedParametersAsync(forwardedParameters);
 
         var redirectUri = _redirectUriFactory.DetermineRedirectUri(
-            _httpContextAccessor.HttpContext, 
+            _httpContextAccessor.HttpContext,
             _oidcProxyReservedEndpointName.ToString()
         );
-        
-        var authorizeRequest = await _identityProvider.GetAuthorizeUrlAsync(redirectUri);
+
+        var authorizeRequest = await _identityProvider.GetAuthorizeUrlAsync(redirectUri, forwardedParameters);
         
         if (!string.IsNullOrEmpty(authorizeRequest.CodeVerifier))
         {

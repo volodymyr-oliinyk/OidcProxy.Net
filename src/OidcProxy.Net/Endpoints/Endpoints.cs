@@ -14,6 +14,8 @@ internal static class Endpoints
 
         app.MapGet($"/{endpointName}/sign_in", LoginEndpoint.Get);
 
+        app.MapGet($"/{endpointName}/start", LoginEndpoint.Start);
+
         app.MapGet($"/{endpointName}/callback", CallbackEndpoint.Get);
 
         app.MapGet($"/{endpointName}/session-complete", SessionCompleteEndpoint.Get);

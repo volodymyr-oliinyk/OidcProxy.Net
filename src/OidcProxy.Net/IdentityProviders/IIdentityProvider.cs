@@ -15,6 +15,25 @@ public interface IIdentityProvider
     Task<AuthorizeRequest> GetAuthorizeUrlAsync(string redirectUri);
 
     /// <summary>
+    /// Generates the /authorize URI with additional authorization request parameters, such as Keycloak's kc_action.
+    /// With pushed authorization requests the parameters are pushed to the identity provider, not added to the URI.
+    /// Providers that cannot send additional parameters throw a NotSupportedException when any are given.
+    /// </summary>
+    /// <param name="redirectUri">The URI the identity server will redirect to after the user has logged in successfully.</param>
+    /// <param name="additionalParameters">Parameters to add to the authorization request. When empty, this is the same as <see cref="GetAuthorizeUrlAsync(string)"/>.</param>
+    /// <returns>The /authorize URI with all parameters required for the Authorization Code flow.</returns>
+    Task<AuthorizeRequest> GetAuthorizeUrlAsync(string redirectUri, IReadOnlyDictionary<string, string> additionalParameters)
+    {
+        if (additionalParameters.Count > 0)
+        {
+            throw new NotSupportedException(
+                $"{GetType().Name} does not support additional authorization request parameters.");
+        }
+
+        return GetAuthorizeUrlAsync(redirectUri);
+    }
+
+    /// <summary>
     /// Exchanges the "code" (as defined in section 3.1.2.5. of the OpenId Connect spec: https://openid.net/specs/openid-connect-core-1_0.html#AuthResponse) for an access token
     /// </summary>
     /// <param name="redirectUri">The URI the identity server must redirect to after the user has logged in successfully.</param>

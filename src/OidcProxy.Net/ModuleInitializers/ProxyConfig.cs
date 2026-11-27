@@ -71,6 +71,21 @@ public class ProxyConfig : IAppSettingsSection
     /// </summary>
     public IList<string> ValidAudiences { get; set; } = new List<string>();
 
+    /// <summary>
+    /// Query parameters of /{EndpointName}/start, /sign_in and /native/start that are added to the authorization
+    /// request, each with the exact values allowed. Example: kc_action = [webauthn-register-passwordless].
+    /// A configured parameter with any other value is rejected with 400; parameters that are not configured are not
+    /// forwarded. Default: none.
+    /// </summary>
+    public Dictionary<string, string[]> ForwardedAuthorizeParameters { get; set; } = new();
+
+    /// <summary>
+    /// Query parameters of the identity provider's callback that are passed on to the page (browser) or the app
+    /// redirect (native) the login returns to, each with the exact values allowed. Only for logins that forwarded
+    /// at least one authorize parameter. Example: kc_action_status = [success, cancelled, error]. Default: none.
+    /// </summary>
+    public Dictionary<string, string[]> ForwardedCallbackParameters { get; set; } = new();
+
     public virtual bool Validate(out IEnumerable<string> errors)
     {
         errors = Array.Empty<string>();
@@ -102,6 +117,7 @@ public class ProxyConfig : IAppSettingsSection
         options.SetNativePostLogoutRedirectUri(NativePostLogoutRedirectUri);
         options.ValidIssuers = ValidIssuers;
         options.ValidAudiences = ValidAudiences;
+        options.SetForwardedParameters(ForwardedAuthorizeParameters, ForwardedCallbackParameters);
 
         if (SessionIdleTimeout.HasValue)
         {
