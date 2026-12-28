@@ -58,6 +58,16 @@ internal class AuthSession : IAuthSession
     }
 
     /// <summary>
+    /// Replaces the session of this request with the one that is in the store now. The new object has no changes, so
+    /// the end of the request does not write these values over a later renewal.
+    /// </summary>
+    internal async Task ReloadAsync(ISessionReloader sessionReloader)
+    {
+        Session = await sessionReloader.ReloadAsync(Session);
+        _httpContextAccessor.HttpContext!.Session = Session;
+    }
+
+    /// <summary>
     /// Checks http session for presence of an `id_token`.
     /// </summary>
     /// <returns>A boolean value indicating whether the http session contains an `id_token`.</returns>

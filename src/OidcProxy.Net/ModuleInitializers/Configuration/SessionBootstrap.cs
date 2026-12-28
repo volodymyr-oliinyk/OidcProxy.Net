@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Session;
 using Microsoft.Extensions.DependencyInjection;
 using OidcProxy.Net.Locking;
 using OidcProxy.Net.Locking.Distributed.Redis;
@@ -46,6 +47,13 @@ internal class SessionBootstrap : IBootstrap
                 }
 
             });
+
+        // AddSession registers the DistributedSessionStore. The proxy also needs to read a session again.
+        services
+            .AddTransient<DistributedSessionStore>()
+            .AddSingleton<ReloadableSessionStore>(p => new ReloadableSessionStore(p.GetRequiredService<DistributedSessionStore>()))
+            .AddSingleton<ISessionStore>(p => p.GetRequiredService<ReloadableSessionStore>())
+            .AddSingleton<ISessionReloader>(p => p.GetRequiredService<ReloadableSessionStore>());
 
         // Register pending token store for session regeneration
         services.AddTransient<IPendingTokenStore, PendingTokenStore>();
