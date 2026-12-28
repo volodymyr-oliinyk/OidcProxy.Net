@@ -8,7 +8,8 @@ internal class TokenFactory(
     AuthSession authSession,
     IJwtSignatureValidator jwtSignatureValidator,
     IIdentityProvider identityProvider,
-    IConcurrentContext concurrentContext)
+    IConcurrentContext concurrentContext,
+    ISessionReloader sessionReloader)
 {
     public async Task RenewAccessTokenIfExpiredAsync(string traceIdentifier)
     {   
@@ -17,6 +18,21 @@ internal class TokenFactory(
             GetIsTokenExpired, 
             async () =>
             {
+                // This request read its session before it got the lock. Another request may have renewed the token
+                // since then, and an identity provider with one-time refresh tokens ends the session when the old
+                // refresh token arrives again.
+                await authSession.ReloadAsync(sessionReloader);
+
+                if (!authSession.HasAccessToken())
+                {
+                    throw new TokenRenewalFailedException("Failed to renew token. The session ended in the meantime.");
+                }
+
+                if (!GetIsTokenExpired())
+                {
+                    return;
+                }
+
                 // avoid thread collisions without complicated distributed read/write locking mechanisms..
                 // without this, the the token will be refreshed multiple times
                 // i know.. a bit hacky.. but it gets the job done without adding too much complexity...

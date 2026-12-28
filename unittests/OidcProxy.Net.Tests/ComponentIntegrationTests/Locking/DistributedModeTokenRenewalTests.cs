@@ -104,7 +104,7 @@ public class DistributedModeTokenRenewalTests : IAsyncLifetime
     
         async Task GetToken()
         {   
-            var sut = new TokenFactory(_authSession, _jwtSignatureValidator, _identityProvider, new RedisConcurrentContext(_redLockFactory!));
+            var sut = new TokenFactory(_authSession, _jwtSignatureValidator, _identityProvider, new RedisConcurrentContext(_redLockFactory!), new SameSessionReloader());
             await sut.RenewAccessTokenIfExpiredAsync(TraceIdentifier);
         }
     }
@@ -124,13 +124,13 @@ public class DistributedModeTokenRenewalTests : IAsyncLifetime
 
         async Task GetToken()
         {   
-            var sut = new TokenFactory(_authSession, _jwtSignatureValidator, _identityProvider, new RedisConcurrentContext(_redLockFactory!));
+            var sut = new TokenFactory(_authSession, _jwtSignatureValidator, _identityProvider, new RedisConcurrentContext(_redLockFactory!), new SameSessionReloader());
             await sut.RenewAccessTokenIfExpiredAsync(TraceIdentifier);
         }
         
         async Task GetToken2()
         {   
-            var sut = new TokenFactory(_session2, _jwtSignatureValidator, _identityProvider, new RedisConcurrentContext(_redLockFactory!));
+            var sut = new TokenFactory(_session2, _jwtSignatureValidator, _identityProvider, new RedisConcurrentContext(_redLockFactory!), new SameSessionReloader());
             await sut.RenewAccessTokenIfExpiredAsync(TraceIdentifier);
         }
     }
@@ -149,7 +149,7 @@ public class DistributedModeTokenRenewalTests : IAsyncLifetime
                     Guid.NewGuid().ToString(),
                     DateTime.UtcNow.AddSeconds(-1)));
                 
-                var sut = new TokenFactory(session, _jwtSignatureValidator, _identityProvider, new RedisConcurrentContext(_redLockFactory!));
+                var sut = new TokenFactory(session, _jwtSignatureValidator, _identityProvider, new RedisConcurrentContext(_redLockFactory!), new SameSessionReloader());
                 await sut.RenewAccessTokenIfExpiredAsync(TraceIdentifier);
             }));
         }
